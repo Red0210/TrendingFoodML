@@ -1,0 +1,200 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{bm}
+\usepackage{paralist}
+\usepackage{color}
+\usepackage[detect-weight=true, binary-units=true]{siunitx}
+\usepackage{pgfplots}
+\usepackage{authblk}
+\usepackage{url}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[style=numeric, sorting=none, backend=biber]{biblatex}
+\addbibresource{bibliography.bib}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor={blue!40!black}, 
+    citecolor={green!30!black},
+    urlcolor={blue!70!black}  
+}
+
+\usepackage[T1]{fontenc}
+\usepackage{zi4}
+
+\title{Machine Learning project:\\Reddit food popularity}
+\author[1]{Federico Castelli}
+\author[1]{Elisabetta Grandi}
+\affil[1]{
+    problem statement,
+    solution design,
+    solution development,
+    data gathering,
+    writing
+}
+\date{Course of AY $2025$-$2026$ - IN23 Computer Engineering}
+
+
+
+\begin{document}
+
+\maketitle
+
+
+
+\section{Problem statement} \label{sec:probStat}
+This project aims to build a tool for predicting how popular will be a post on Reddit in the r/food subreddit. \\
+The original assignment proposed the building of a tool for predicting how popular will be a tweet (now X post) about food. Data retrieval on  X has become more difficult because in 2023, X announced it would suspend free academic research access to its Application Programming Interface (API) \parencite{xdevelopers2023}; writing a scraper from scratch would have been both illegal due to this decision and almost impossible because of the "login walls" imposed by X \parencite{xToS}, which blocked access to pages without login. For those reasons Reddit has been a better choice for the project. The platform in the last years has restricted access to its data (they updated the file \url{reddit.com/robot.txt} which deny the access to the webpage to every kind of bot), but still it can be used for learning as said in the Public Content Policy \parencite{RedditPCP}.\\
+
+
+The tool implements binary classification, using multivariate independent variables, $X \in \mathbb{R}^9$ and $Y = \{Popular, Unpopular\}$.
+
+The chosen features for the specific problem, in order to compute whether the post would be popular or not, are $\bm{x} = ($\texttt{title}, \texttt{post\_text}, \texttt{day\_of\_week}, \texttt{is\_weekend}, \texttt{hour}, \texttt{img\_warmth}, \texttt{img\_saturation}, \texttt{img\_centering}, \texttt{img\_blurriness}$)$
+
+
+$Popular$ posts are defined as posts in the upper half of the score (number of upvotes) distribution, therefore $Unpopular$ posts are the ones in the lower half. This evaluation has been made by using the 50th percentile.
+
+\section{Assessment and performance indexes}
+In order to assess the behavior of the solution proposed, it has been evaluated by comparing its result to the one given by the dummy classifier. \\
+The following performance indexes for binary classification have been used too: accuracy, standard deviation, AUC (the Area Under the ROC curve), False Positive Rate (FPR) and False Negative Rate (FNR).
+
+\section{Proposed solution} 
+The solution proposed begins with data pre-processing. It had to be done because of the different nature of the features chosen. Text features, \texttt{title} and \texttt{post\_text}, have been: cleaned from special characters, put to lowercase, tokenized, cleaned from stop words and words with less than 2 characters, stemmed and finally vectorized with TF-IDF, with the limit of 150 most significant words, in order to not have a dataset with too many columns. In case of missing \texttt{post\_text} value (in Reddit the text is optional), ' ' has been put in the dataset.  \texttt{day\_of\_week} has been encoded in seven dummy variables using one-hot encoding. All of the remaining variables were numeric, so they have been left as they were.\\
+
+Then the binary model has been defined by pipelining the pre-processing phase and the classification phase. This last one has been done with both: 
+\begin{itemize}
+    \item \textbf{Random Forest} \parencite{RFClass} with $n_{tree} \in \{100, 300, 500\}$ (depending on the run), $max_{depth} = 20$ (to avoid overfitting);
+    \item \textbf{Support Vector Machine} \parencite{SVClass} with $c \in \{0.1, 1, 10\}$ and kernel both linear and RBF. 
+\end{itemize}
+Both of the techniques had the \texttt{class\_weight = balanced}, because without balancing classes, the algorithm will tend to predict always $y = Unpopular$ due to its commonness on Reddit posts.\\
+As a train/test division method, Cross-Fold validation \parencite{KFold} was used, setting the parameter $n_{folds} \in \{5, 10, 15\}$. 
+
+Finally, the model was trained and tested.
+
+\section{Experimental evaluation}
+\subsection{Data}
+For this assignment, no dataset was available, hence data retrieval had to be done. As said in \ref{sec:probStat}, a scraper for Reddit can be developed for learning purposes. A simple one, written in Python, was the choice. Since Reddit presents always the same posts requesting for the r/food subreddit, the use of some keywords in the research was required. Different runs were necessary too due to Reddit policy, which blocks the research after too many requests in small time from the same IP address, therefore at each one of them different keywords (e.g. pizza, pasta, burger, ...) were set. During all the runs a constraint concerning the post date was added: it required the post to be older than seven days, in order to obtain only already score-settled posts. In addition, to gain a more representative dataset, some of these runs were made using the "top categories" Reddit's function offered for every subreddit (e.g. Top of all time, Top of the year and Top of the month) and adding a constraint on upvotes, requiring them to be more than 700.\\
+
+Retrieved data had been stored in a .json file, with a structure that included the following attributes: \texttt{post\_id, title, author, post\_text, date\_full, day\_of\_week, url, image\_url, query\_used} (text data), \texttt{score, comments,  hour, img\_blurriness, img\_warmth, img\_saturation, img\_centering} (numerical data) and \texttt{is\_weekend} (boolean data). To obtain the four image features OpenCV\parencite{OpenCV} has been used during the information retrieval, in order to avoid saving the image to the system storage. \texttt{date\_full} was obtained from the post timestamp, while \texttt{hour, day\_of\_week, is\_weekend} are extracted from the \texttt{date\_full} attribute during the retrieval phase for interpretability. The dataset is composed of 1504 records.
+
+For the proposed solution, features listed in \ref{sec:probStat} were chosen because they represented what a user can see (\texttt{title, image, post\_text}) and the information about the moment that the post was made during the week (\texttt{hour, day\_of\_week, is\_weekend}). Attributes like \texttt{post\_id, url, image\_url, query\_used} were not informative for this usecase. Excluding \texttt{comments} was a design choice to focus only on the score of the post. \texttt{date\_full} was not considered because post's year could negatively affect the prediction. \texttt{author} attribute was excluded because Reddit is a community-centered social, hence the author has no impact on the success of the post.
+
+\subsection{Procedure}
+
+\begin{table}[H] % Manteniamo l'ambiente table per la caption e il numero
+    \centering
+    % Prima minipage per il TESTO (50% della larghezza)
+    \begin{minipage}{0.48\textwidth}
+        Multiple executions have been run with every parameter combination proposed (see \ref{sec:res}). The comparison baseline used is the Dummy Classifier (\autoref{tab:dummyClass}).
+        
+        Those results are due to binary classification and the eventual imbalance of folds.
+    \end{minipage}
+    \hfill % Crea spazio elastico tra le due parti
+    % Seconda minipage per la TABELLA (48% della larghezza)
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \scalebox{0.8}{
+            \begin{tabular}{cc}
+            \toprule
+            \textbf{$\bm{k}$} & Accuracy \\
+            \midrule
+            5 & 48.54 \\
+            10 & 46.21\\
+            15 & 46.54 \\
+            \bottomrule
+            \end{tabular}
+        }
+        \caption{Dummy classifier accuracy} \label{tab:dummyClass}
+    \end{minipage}
+\end{table}
+
+\subsection{Results and discussion} \label{sec:res}
+The results obtained from all the executions are reported in tables (\ref{tab:RFClass}), (\ref{tab:SVMLinear}) and (\ref{tab:SVMRBF}). The worse result is obtained by SVM with RBF kernel, as it has the lower performance overall. Random Forest reached the greatest accuracy and AUC (for $k = 5, n_{tree} = 500$), while SVM with Linear Kernel gave lower standard deviation and a more balanced FPR/FNR. Nevertheless these two techniques give similar performances. In the specific case of socials, in which a wrong positive prediction can be more damaging, SVM with Linear Kernel is preferred since it has the lower False Positive Rate (more conservative). Random Forest remains a good comparison model.
+
+The achieved result is considered acceptable given the limited size of the dataset, the use of simple computer vision, and the stochastic nature of social media.
+
+Finally, the feature importance analysis (using mean Gini decrease) showed that the image related attributes and the hour of posting are the most relevant.
+
+\begin{table}[H]
+\centering
+\scalebox{0.8}{
+\begin{tabular}{cccccc}
+\toprule
+\textbf{$\boldsymbol k$} &{$\boldsymbol {n_{tree}}$} & \textbf{Accuracy (\%)} & \textbf{Std (\%)} &  \textbf{AUC} & \textbf{FPR / FNR (\%)} \\
+\midrule
+5 & 100 & 66.69 & 3.18 & 0.737 & 41.78 / 20.65\\
+5 & 250 & 67.22 & 3.94 & 0.744 & 43.15 / 19.35\\
+5 & 500 & 67.35 & 4.35 & 0.744 & 46.58 / 18.71\\
+\midrule
+10 & 100 & 66.90 & 4.38 & 0.738 & 41.78 / 20.65 \\
+10 & 250 & 66.76 & 4.29 & 0.739 & 43.15 / 19.35 \\
+10 & 500 &  66.63 & 4.34 & 0.742 & 46.58 / 18.71 \\
+\midrule
+15 & 100 & 66.16 & 3.99 & 0.742 &  41.78 / 20.65\\
+15 & 250 & 66.10 & 4.47 & 0.741 &  43.15 / 19.35\\
+15 & 500 & 66.96 & 5.19 & 0.743 &  46.58 / 18.71\\
+\bottomrule
+\end{tabular}
+}
+\caption{Random Forest results} \label{tab:RFClass}
+\end{table}
+
+\begin{table}[H]
+\centering
+\scalebox{0.8}{
+\begin{tabular}{cccccc}
+\toprule
+\textbf{$\boldsymbol k$} & \textbf{$\boldsymbol c$} & \textbf{Accuracy (\%)} & \textbf{Std (\%)} &  \textbf{AUC} & \textbf{FPR / FNR (\%)} \\
+\midrule
+5 & 0.1 & 65.09 & 2.09 & 0.710 & 28.77 / 37.42 \\
+5 & 1.0 & 67.42 & 1.93 & 0.734 & 36.99 / 27.10 \\
+5 & 10.0 & 65.89 & 1.68 & 0.714 & 39.73 / 30.32 \\
+\midrule
+10 & 0.1 & 64.90 & 2.17 & 0.711 & 28.77 / 37.42 \\
+10 & 1.0 & 68.03 & 2.92 & 0.735 & 36.99 / 27.10  \\
+10 & 10.0 & 65.90 & 3.46 & 0.718 & 39.73 / 30.32 \\
+\midrule
+15 & 0.1 & 65.23 & 4.49 & 0.710 & 28.77 / 37.42 \\
+15 & 1.0 & 66.82 & 4.49 & 0.733 & 36.99 / 27.10 \\
+15 & 10.0 & 66.16 & 3.99 & 0.742 & 41.78 / 20.65 \\
+\bottomrule
+\end{tabular}
+}
+\caption{SVM with Linear Kernel results} \label{tab:SVMLinear}
+\end{table}
+\begin{table}[H]
+\centering
+\scalebox{0.8}{
+\begin{tabular}{cccccc}
+\toprule
+\textbf{$\boldsymbol k$} & \textbf{$\boldsymbol c$} & \textbf{Accuracy (\%)} & \textbf{Std (\%)} &  \textbf{AUC} & \textbf{FPR / FNR (\%)} \\
+\midrule
+5 & 0.1 & 54.59 & 2.14 & 0.569 & 36.99 / 53.55 \\
+5 & 1.0 & 60.44 & 2.91 & 0.656 & 32.88 / 41.29 \\
+5 & 10.0 & 62.90 & 3.52 & 0.680 & 35.62 / 27.10 \\
+\midrule
+10 & 0.1 & 55.12 & 3.02 & 0.571 & 36.99 / 53.55 \\
+10 & 1.0 & 60.30 & 2.53 & 0.663 & 32.88 / 41.29  \\
+10 & 10.0 & 63.70 & 3.88 & 0.678 & 35.62 / 27.10 \\
+\midrule
+15 & 0.1 & 54.46 & 3.82 & 0.570 & 36.99 / 53.55 \\
+15 & 1.0 & 60.44 & 2.91 & 0.656 & 32.88 / 41.29 \\
+15 & 10.0 & 62.56 & 6.20 & 0.672 & 35.62 / 27.10 \\
+\bottomrule
+\end{tabular}
+}
+\caption{SVM with RBF Kernel results} \label{tab:SVMRBF}
+\end{table}
+
+\printbibliography
+
+\vfill
+
+\noindent \textbf{Regarding LLMs usage:} LLMs were used; the usage has been limited to the building of the Python Reddit scraper, especially the computer vision application. None of the design choices have been left to LLMs.
+
+\end{document}
