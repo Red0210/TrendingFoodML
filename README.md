@@ -1,2 +1,2 @@
 # TrendingFoodML
-Amazingly fun project for ML master course in UNITS
+Project for ML master course in UNITS
