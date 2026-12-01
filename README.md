@@ -1,5 +1,7 @@
 # TrendingFoodML
 Project for ML master course in UNITS
 ## Team
-- [@username1](https://github.com/Red0210)
-- [@username2](https://github.com/ElisabettaGrandi)
+## Contributors
+<a href="https://github.com/USERNAME/REPOSITORY/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=USERNAME/REPOSITORY" />
+</a>
